@@ -1,134 +1,50 @@
-# Simulace v Dockeru
+# Simulace ransomwaru s oknem Tkinter
 
-Image obsahuje Python, knihovnu cryptography, oba skripty a kopie souborů ze
-složky testovaci_data. Kontejner běží pod uživatelem simulator.
+Výuková simulace ukazuje fiktivní stránku ke stažení. Kliknutí stáhne neškodný textový soubor a zároveň požádá server v Dockeru o zašifrování testovacích dat v kontejneru. Místní program po zjištění stavu zobrazí samostatné okno Tkinter s fiktivním výkupným. Tlačítko v okně spustí obnovu; žádná platba ani skutečná infekce neprobíhá.
 
-Sestavení image z kořene projektu:
+## Požadavky
 
-```sh
-docker build -t ransomware-sim .
-```
-
-Spuštění interaktivního kontejneru:
+Docker Desktop, Python 3 s knihovnou Tkinter na Macu a terminál. Ověření Tkinteru:
 
 ```sh
-docker run --rm -it --network none --cap-drop ALL --security-opt no-new-privileges ransomware-sim
+python3 -c 'import tkinter; print("Tkinter je dostupný")'
 ```
 
-Uvnitř kontejneru spusť postupně:
+K simulaci nepřipojujte hostitelské složky. Před sestavením image se ujistěte, že `testovaci_data` obsahuje pouze postradatelné testovací soubory.
 
-```sh
-python simulace/encrypt.py
-python simulace/decrypt.py
-exit
-```
+## Spuštění
 
-Skripty přepisují obsah kopií souborů v /lab/testovaci_data. Klíč vznikne
-v /lab/simulace/Key.key. Existující klíč zabrání dalšímu spuštění šifrování.
-Pro další pokus spusť nový kontejner stejným příkazem docker run.
-
-Při ukončení se kontejner včetně klíče a pracovních dat odstraní díky --rm.
-Příkaz používá data z image a síť kontejneru je vypnutá. Soubor poznamky.txt
-obsahuje fiktivní čitelný text. Ostatní testovací soubory jsou prázdné zástupné
-soubory s příponami kancelářských dokumentů a fotografie.
-
-## Zpráva s požadavkem na výkupné
-
-Soubor `simulace/ransom_note.html` otevři v prohlížeči. Zobrazuje fiktivní
-požadavek na 5 000 Kč a postup obnovy v simulaci. Stránka je statická,
-stav souborů neověřuje a funguje i bez připojení k internetu.
-Po novém sestavení image je také uvnitř kontejneru na
-`/lab/simulace/ransom_note.html`.
-
-## Požadavky a bezpečnost experimentu
-
-Je potřeba běžící Docker Desktop nebo Docker Engine s podporou Linux
-kontejnerů, terminál a prohlížeč pro HTML zprávu. První sestavení vyžaduje
-internet pro stažení Python image a závislostí. Python na hostiteli není nutný.
-Spouštějte pouze připravenou ukázku s fiktivními daty ve vlastním prostředí.
-Použijte uvedený příkaz docker run, který má vypnutou síť, omezená oprávnění
-a pracuje s kopiemi dat v image. Skutečná data a přihlašovací údaje do ukázky
-nevkládejte. Připojení hostitelských složek pro zápis by zpřístupnilo jejich
-obsah skriptům. Soubory Key.key se do image nekopírují.
-
-## Postup pro studenty
-
-1. Sestavte image a spusťte kontejner příkazy výše.
-2. Uvnitř kontejneru zobrazte původní text a uložte jeho otisky.
+1. Spusťte Docker Desktop. V prvním terminálu:
 
    ```sh
-   cat testovaci_data/poznamky.txt
-   ls -l testovaci_data
-   sha256sum testovaci_data/* > /tmp/puvodni.sha256
+   cd ~/ransomware-sim
+   docker build -t ransomware-sim .
+   docker run --rm -p 127.0.0.1:8080:8000 --cap-drop ALL --security-opt no-new-privileges ransomware-sim
    ```
 
-3. Spusťte šifrování a pozorujte výpis jednotlivých kroků.
+   Terminál nechte otevřený. Obsahuje výpisy šifrování a obnovy. Pro síťovou komunikaci s prohlížečem a místním oknem nepoužívejte `--network none`; port zveřejněte pouze na `127.0.0.1`.
+
+2. Ve druhém terminálu spusťte program, který čeká na signál z kontejneru:
 
    ```sh
-   python simulace/encrypt.py
-   cat testovaci_data/poznamky.txt
-   ls -l testovaci_data
-   sha256sum -c /tmp/puvodni.sha256
+   cd ~/ransomware-sim
+   python3 simulace/ransom_okno.py
    ```
 
-   Kontrola ohlásí změněné soubory jako FAILED. To je v tomto kroku očekávané.
-   Text je nyní šifrovaný token. Na hostiteli otevřete ransom_note.html
-   v prohlížeči a vysvětlete požadavek na výkupné.
+   Terminál ponechte otevřený. Okno se objeví až po zašifrování.
 
-4. Ve stejném kontejneru obnovte data a ověřte shodu.
+3. Otevřete http://localhost:8080 a klikněte na **Stáhnout soubor**. Prohlížeč zahájí stahování neškodného textového souboru a zároveň požádá server o šifrování. Stahování může prohlížeč podle svého nastavení potvrdit nebo zablokovat; nemá vliv na šifrování. Po dokončení se během několika sekund zobrazí okno Tkinter.
+4. V okně klikněte na **Zaplatit a obnovit soubory**. Žádná platba neprobíhá. Server spustí dešifrování a po úspěchu se okno skryje.
+5. Pro opakování znovu klikněte na stažení. Pro úplně čistý začátek ukončete kontejner stiskem Ctrl+C v prvním terminálu a znovu jej spusťte příkazem `docker run` výše. Program v druhém terminálu nechte běžet.
 
-   ```sh
-   python simulace/decrypt.py
-   sha256sum -c /tmp/puvodni.sha256
-   cat testovaci_data/poznamky.txt
-   ```
+## Co se děje na pozadí
 
-   Všechny soubory musí mít výsledek OK a text musí být znovu čitelný.
-5. Pro alternativní ukázku obnovy zašifrujte data v novém kontejneru, ukončete
-   jej a spusťte další ze stejného image. Původní text bude opět dostupný.
-6. Odpovězte na otázky ve vyukove_materialy/test_otazky.md.
+Server vytvoří symetrický klíč Fernet a zašifruje kopie souborů v `/lab/testovaci_data`. Při obnově se data dešifrují stejným klíčem a ověří se jejich integrita; po úspěchu se klíč odstraní. Stažený soubor nic nespouští: o šifrování žádá stránka. Místní Tkinter program jen sleduje stav a při kliknutí požádá kontejner o obnovu. Jde o zjednodušený výukový model.
 
-## Pokyny pro vyučujícího
+## Potíže
 
-Před hodinou ověřte sestavení a celý postup na školním zařízení.
-Seznamte studenty s pravidly zadání a dohlédněte na použití testovacího prostředí.
-Při obhajobě si nechte vysvětlit výběr souborů, práci s klíčem, změny obsahu,
-ověření obnovy a rozdíl mezi dešifrováním a obnovou ze zálohy.
-
-Rozvržení čtyř vyučovacích hodin po 45 minutách může být následující.
-
-| Hodina | Práce a výstup |
-| --- | --- |
-| 1 | Princip, pravidla, rozdělení rolí, sestavení a spuštění kontejneru |
-| 2 | Čtení kódu, šifrování, pozorování změn a HTML zpráva |
-| 3 | Obnova, kontrola hashů, detekce a návrh obrany |
-| 4 | Dokončení materiálů, test, demonstrace a obhajoba |
-
-Skupina má podle zadání 3–5 členů. Rozdělte si implementaci a Docker,
-ověření demonstrace, materiály k obraně a přípravu prezentace. U tří členů
-role spojte, u pěti oddělte dokumentaci a prezentaci. Skutečná jména a přínos
-doplňte podle odvedené práce. Každý člen vysvětlí princip i svou část řešení.
-
-## Materiály a pokrytí zadání
-
-| Kritérium | Podklad a ověření |
-| --- | --- |
-| Funkčnost | Šifrování, dešifrování a kontrola SHA-256 |
-| Replikovatelnost | Dockerfile a postup spuštění nového kontejneru |
-| Transparentnost | Zdrojové skripty, výpis kroků, porovnání obsahu |
-| Dokumentace | Tento postup pro studenty a učitele |
-| Výukové materiály | [Princip útoku](vyukove_materialy/princip_utoku.md) |
-| Ověření znalostí | [Osm otázek a řešení](vyukove_materialy/test_otazky.md) |
-| Obrana | [Detekce a obrana](vyukove_materialy/obrana_a_detekce.md), obnova z čisté kopie |
-
-## Řešení potíží
-
-- Chyba připojení k Docker daemonu znamená, že je třeba ověřit spuštění Dockeru.
-- FileExistsError u Key.key znamená opakované šifrování. Pro nový pokus spusťte
-  nový kontejner, který má původní data a čerstvý stav klíče.
-- InvalidToken může znamenat chybný klíč, poškozená data nebo opakované
-  dešifrování. Experiment zopakujte v novém kontejneru.
-- Změny místních souborů se do existujícího image promítnou po novém sestavení.
-
-Verze závislostí a základní image nejsou pevně uzamčené, proto další sestavení
-může stáhnout novější verze. Úspěch ukázky ověřte kontrolou hashů před výukou.
+- `Cannot connect to the Docker daemon`: spusťte Docker Desktop a vyčkejte.
+- Chybí-li `tkinter`, použijte Python s podporou Tkinteru. Program nelze nahradit spuštěním uvnitř běžného kontejneru bez dalšího nastavení grafického prostředí.
+- Je-li port 8080 obsazený, uvolněte ho; místní program používá právě tento port.
+- Pokud se šifrování či obnova nezdaří, zkontrolujte výpis prvního terminálu. Nový kontejner poskytne čisté kopie dat z image.
+- Po změnách kódu či dat znovu proveďte `docker build`. Před předvedením ověřte celý postup na školním počítači.

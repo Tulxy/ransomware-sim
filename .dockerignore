@@ -1,9 +1,6 @@
-**
-!Dockerfile
-!requirements.txt
-!simulace/
-!simulace/encrypt.py
-!simulace/decrypt.py
-!simulace/ransom_note.html
-!testovaci_data/
-!testovaci_data/**
+.git
+.venv
+__pycache__
+*.pyc
+**/Key.key
+ransomware-sim-upraveny.zip

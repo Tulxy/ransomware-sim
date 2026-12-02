@@ -1,25 +1,20 @@
-import os
-from cryptography.fernet import Fernet
 from pathlib import Path
+from cryptography.fernet import Fernet
 
-data_dir = Path(__file__).resolve().parent.parent / "testovaci_data"
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / 'testovaci_data'
+KEY = ROOT / 'simulace' / 'Key.key'
 
-files = []
-
+if KEY.exists():
+    raise SystemExit('Klíč již existuje. Obnovte soubory nebo spusťte nový kontejner.')
+files = sorted(p for p in DATA.iterdir() if p.is_file() and not p.is_symlink())
 key = Fernet.generate_key()
-
-with open("Key.key", "wb") as Key:
-    Key.write(key)
-
-for file in data_dir.iterdir():
-    if file.is_file() and not file.is_symlink():
-        files.append(file)
-
-for file in files:
-    with open(file, "rb") as File:
-        contents = File.read()
-    contents_encrypted = Fernet(key).encrypt(contents)
-    with open(file, "wb") as File:
-        File.write(contents_encrypted)
-
-print("Všechny soubory byly úspěšně zašifrovány")
+with KEY.open('xb') as output:
+    output.write(key)
+print(f'Vytvořen lokální symetrický klíč: {KEY}')
+for path in files:
+    original = path.read_bytes()
+    encrypted = Fernet(key).encrypt(original)
+    path.write_bytes(encrypted)
+    print(f'{path.name}: {len(original)} B → {len(encrypted)} B (zašifrováno)')
+print('Hotovo. Klíč zůstává v tomto testovacím prostředí; nic se neodesílá.')

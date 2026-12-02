@@ -1,23 +1,18 @@
-import os
-from cryptography.fernet import Fernet
 from pathlib import Path
+from cryptography.fernet import Fernet, InvalidToken
 
-data_dir = Path(__file__).resolve().parent.parent / "testovaci_data"
-
-files = []
-
-key = Fernet.generate_key()
-
-with open("Key.key", "rb") as Key:
-    secret = Key.read()
-
-for file in data_dir.iterdir():
-    if file.is_file() and not file.is_symlink():
-        files.append(file)
-
-for file in files:
-    with open(file, "rb") as File:
-        contents = File.read()
-    contents_decrypted = Fernet(secret).decrypt(contents)
-    with open(file, "wb") as File:
-        File.write(contents_decrypted)
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / 'testovaci_data'
+KEY = ROOT / 'simulace' / 'Key.key'
+if not KEY.is_file():
+    raise SystemExit('Klíč nenalezen. Nejdříve spusťte šifrování v tomto kontejneru.')
+cipher = Fernet(KEY.read_bytes())
+files = sorted(p for p in DATA.iterdir() if p.is_file() and not p.is_symlink())
+try:
+    restored = [(path, cipher.decrypt(path.read_bytes())) for path in files]
+except InvalidToken:
+    raise SystemExit('Obnova selhala: chybný klíč nebo poškozený či nezašifrovaný soubor. Žádné soubory nebyly přepsány.')
+for path, contents in restored:
+    path.write_bytes(contents)
+    print(f'{path.name}: obnoveno {len(contents)} B')
+print('Obnova dokončena. Pro další pokus spusťte nový kontejner.')
